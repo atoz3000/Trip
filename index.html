@@ -1,0 +1,1946 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>たびメモ — 旅行計画・割り勘・持ち物アプリ</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Meiryo', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
+    .footprint-marker-wrap { display: flex; align-items: center; justify-content: center; }
+    .footprint-pin-photo {
+      width: 44px; height: 44px; border-radius: 9999px;
+      border: 3px solid #ffffff; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
+      overflow: hidden; background: #e0f2fe; transition: transform 0.15s ease;
+    }
+    .footprint-pin-photo:hover { transform: scale(1.1); }
+    .footprint-pin-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .footprint-pin-default {
+      width: 34px; height: 34px; border-radius: 9999px;
+      border: 3px solid #ffffff; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.24);
+      background: linear-gradient(135deg, #0ea5e9, #6366f1); color: #ffffff;
+      display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700;
+    }
+    .leaflet-popup-content-wrapper { border-radius: 14px; overflow: hidden; padding: 0; }
+    .leaflet-popup-content { margin: 0; width: 220px !important; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 py-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shrink-0 shadow-sm">
+            <i data-lucide="compass" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 id="header-title" class="text-base sm:text-lg font-bold text-slate-900 truncate">たびメモ</h1>
+            <p id="header-subtitle" class="text-xs text-slate-500 truncate"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="header-duration-badge" class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-sky-50 text-sky-700 border border-sky-200"></span>
+          <button id="btn-open-trip-modal" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">旅行設定</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center gap-1 mt-3 -mb-3 overflow-x-auto no-scrollbar" aria-label="メインメニュー">
+        <button data-tab="itinerary" class="nav-tab flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition">
+          <i data-lucide="calendar-days" class="w-4 h-4"></i>
+          <span>しおり</span>
+        </button>
+        <button data-tab="expenses" class="nav-tab flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition">
+          <i data-lucide="wallet" class="w-4 h-4"></i>
+          <span>割り勘・予算</span>
+        </button>
+        <button data-tab="map" class="nav-tab flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition">
+          <i data-lucide="map-pin" class="w-4 h-4"></i>
+          <span>足跡マップ</span>
+        </button>
+        <button data-tab="packing" class="nav-tab flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition">
+          <i data-lucide="luggage" class="w-4 h-4"></i>
+          <span>持ち物</span>
+        </button>
+        <button data-tab="data" class="nav-tab flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition">
+          <i data-lucide="share-2" class="w-4 h-4"></i>
+          <span>データ管理</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 pb-16">
+    <!-- Tab: Itinerary -->
+    <section id="tab-itinerary" class="tab-panel animate-fade-in">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div id="day-selector" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+        <button id="btn-add-item" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-sky-600 hover:bg-sky-700 text-white shadow-sm transition shrink-0">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>予定を追加</span>
+        </button>
+      </div>
+
+      <div id="day-summary-bar" class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 flex flex-wrap items-center justify-between gap-3 shadow-xs"></div>
+
+      <div id="itinerary-list" class="space-y-3"></div>
+    </section>
+
+    <!-- Tab: Expenses -->
+    <section id="tab-expenses" class="tab-panel hidden animate-fade-in">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">支出と割り勘精算</h2>
+          <p class="text-xs text-slate-500">事前決済の除外や、メンバー間の個別立替にも対応</p>
+        </div>
+        <button id="btn-add-expense" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition shrink-0">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>支出を記録</span>
+        </button>
+      </div>
+
+      <!-- KPI Cards -->
+      <div id="expense-kpis" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5"></div>
+
+      <!-- Chart + Settlement Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <h3 class="text-sm font-bold text-slate-800 mb-3 flex items-center gap-1.5">
+            <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-500"></i>
+            <span>カテゴリ別支出</span>
+          </h3>
+          <div class="relative h-60 w-full">
+            <canvas id="expense-chart"></canvas>
+          </div>
+          <p id="expense-chart-empty" class="hidden text-center text-xs text-slate-400 py-8">支出データを追加するとグラフが表示されます</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="arrow-left-right" class="w-4 h-4 text-emerald-500"></i>
+              <span>精算シミュレーション</span>
+            </h3>
+            <span class="text-xs text-slate-400">最小送金回数</span>
+          </div>
+          <div id="settlement-list" class="space-y-2.5 flex-1"></div>
+          <div id="member-balances" class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2"></div>
+        </div>
+      </div>
+
+      <!-- Expense Filter & List -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="text-sm font-bold text-slate-800">支出明細</h3>
+          <div class="flex items-center gap-1.5">
+            <select id="expense-filter" class="text-xs rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="all">すべて表示</option>
+              <option value="split">通常割り勘のみ</option>
+              <option value="direct">個別立替のみ</option>
+              <option value="excluded">精算除外のみ</option>
+            </select>
+          </div>
+        </div>
+        <div id="expense-list" class="divide-y divide-slate-100"></div>
+      </div>
+    </section>
+
+    <!-- Tab: Footprint Map -->
+    <section id="tab-map" class="tab-panel hidden animate-fade-in">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">足跡マップ・思い出写真</h2>
+          <p class="text-xs text-slate-500">現在地でのみチェックイン可能。その瞬間の場所・ひとこと・写真1枚を残せます</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-toggle-route" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition">
+            <i data-lucide="route" class="w-3.5 h-3.5"></i>
+            <span id="toggle-route-label">ルート線: ON</span>
+          </button>
+          <button id="btn-add-footprint" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-sky-600 hover:bg-sky-700 text-white shadow-sm transition">
+            <i data-lucide="navigation" class="w-4 h-4"></i>
+            <span>現在地でチェックイン</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-2 shadow-xs mb-5 overflow-hidden">
+        <div id="footprint-map" style="height: 400px; width: 100%; border-radius: 12px; z-index: 1;"></div>
+        <div class="flex items-center justify-between px-2 pt-2 pb-1 text-[11px] text-slate-500">
+          <span>※ 地図タップや座標の手入力は無効です（現在地チェックイン専用）</span>
+          <span id="footprint-count-badge" class="font-semibold text-sky-700"></span>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+          <i data-lucide="images" class="w-4 h-4 text-sky-500"></i>
+          <span>訪問スポット一覧</span>
+        </h3>
+        <span class="text-xs text-slate-400">カードをクリックすると地図で表示</span>
+      </div>
+      <div id="footprint-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- Tab: Packing -->
+    <section id="tab-packing" class="tab-panel hidden animate-fade-in">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">持ち物チェックリスト</h2>
+            <p id="packing-progress-text" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+          <button id="btn-generate-packing" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>泊数からテンプレート自動追加</span>
+          </button>
+        </div>
+        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+          <div id="packing-progress-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Quick Add Form -->
+      <form id="packing-add-form" class="bg-white rounded-2xl border border-slate-200 p-3 mb-4 flex flex-wrap sm:flex-nowrap gap-2 shadow-xs">
+        <input id="packing-input-name" type="text" placeholder="持ち物を追加（例：モバイルバッテリー）" class="flex-1 min-w-[160px] text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" required />
+        <select id="packing-input-category" class="text-sm rounded-xl border border-slate-200 px-2.5 py-2 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500">
+          <option value="必需品">必需品</option>
+          <option value="衣類">衣類</option>
+          <option value="ガジェット">ガジェット</option>
+          <option value="洗面・ケア">洗面・ケア</option>
+          <option value="その他">その他</option>
+        </select>
+        <input id="packing-input-qty" type="number" min="1" max="99" value="1" class="w-16 text-sm rounded-xl border border-slate-200 px-2.5 py-2 text-center focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        <button type="submit" class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-xl text-sm font-medium bg-sky-600 hover:bg-sky-700 text-white transition shrink-0">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>追加</span>
+        </button>
+      </form>
+
+      <!-- Category Filter Pills -->
+      <div id="packing-filters" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-3 pb-1"></div>
+
+      <div id="packing-list" class="space-y-2"></div>
+    </section>
+
+    <!-- Tab: Data & Members -->
+    <section id="tab-data" class="tab-panel hidden animate-fade-in">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Members -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <h2 class="text-base font-bold text-slate-900 mb-1 flex items-center gap-1.5">
+            <i data-lucide="users" class="w-4 h-4 text-sky-500"></i>
+            <span>旅行メンバー管理</span>
+          </h2>
+          <p class="text-xs text-slate-500 mb-3">割り勘計算に使われるメンバーを追加・編集できます</p>
+          <div id="members-list" class="space-y-2 mb-3"></div>
+          <form id="member-add-form" class="flex gap-2">
+            <input id="member-input-name" type="text" placeholder="新しいメンバー名" class="flex-1 text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" required />
+            <button type="submit" class="px-3.5 py-2 rounded-xl text-sm font-medium bg-sky-600 hover:bg-sky-700 text-white transition shrink-0">追加</button>
+          </form>
+        </div>
+
+        <!-- Backup / Share -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 mb-1 flex items-center gap-1.5">
+              <i data-lucide="database" class="w-4 h-4 text-indigo-500"></i>
+              <span>バックアップ・共有</span>
+            </h2>
+            <p class="text-xs text-slate-500">データはこのブラウザ内に自動保存されます。JSONでバックアップや受け渡しが可能です。</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button id="btn-copy-summary" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-medium bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+              <span>しおりテキストをコピー</span>
+            </button>
+            <button id="btn-export-json" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>JSONを書き出し</span>
+            </button>
+          </div>
+
+          <div>
+            <label for="json-import-area" class="block text-xs font-medium text-slate-600 mb-1">JSONを読み込み（ファイル選択または貼り付け）</label>
+            <div class="flex items-center gap-2 mb-2">
+              <input id="json-file-input" type="file" accept=".json,application/json" class="text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200" />
+            </div>
+            <textarea id="json-import-area" rows="3" placeholder='{"trip": {...}, "items": [...]}' class="w-full text-xs font-mono rounded-xl border border-slate-200 p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            <button id="btn-import-json" class="mt-2 w-full py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-900 text-white transition">テキストのJSONを反映</button>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+            <span class="text-xs text-slate-400">初期サンプルに戻す</span>
+            <button id="btn-reset-data" class="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition">データを初期化</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Trip Settings -->
+  <div id="modal-trip" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden animate-fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900">旅行の基本設定</h3>
+        <button data-close-modal="modal-trip" class="p-1 rounded-lg hover:bg-slate-100 text-slate-400">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="form-trip" class="p-5 space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">旅行タイトル</label>
+          <input id="trip-title" type="text" required class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">目的地</label>
+          <input id="trip-dest" type="text" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">出発日</label>
+            <input id="trip-start" type="date" required class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">最終日</label>
+            <input id="trip-end" type="date" required class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">目標予算（合計・任意）</label>
+          <input id="trip-budget" type="number" min="0" step="1000" placeholder="例: 120000" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="modal-trip" class="px-4 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100">キャンセル</button>
+          <button type="submit" id="btn-fp-submit" class="px-4 py-2 rounded-xl text-sm font-medium bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white transition">チェックインを保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Itinerary Item -->
+  <div id="modal-item" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden animate-fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="modal-item-title" class="font-bold text-slate-900">予定を追加</h3>
+        <button data-close-modal="modal-item" class="p-1 rounded-lg hover:bg-slate-100 text-slate-400">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="form-item" class="p-5 space-y-3">
+        <input id="item-id" type="hidden" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">日程</label>
+            <select id="item-day" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">時刻</label>
+            <input id="item-time" type="time" required class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">タイトル</label>
+          <input id="item-title" type="text" required placeholder="例：清水寺を参拝" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">カテゴリ</label>
+            <select id="item-category" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <option value="観光">観光</option>
+              <option value="グルメ">グルメ</option>
+              <option value="移動">移動</option>
+              <option value="宿泊">宿泊</option>
+              <option value="買い物">買い物</option>
+              <option value="その他">その他</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">予算目安（円）</label>
+            <input id="item-cost" type="number" min="0" value="0" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">場所・メモ</label>
+          <textarea id="item-memo" rows="2" placeholder="集合場所や予約番号など" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">参考URL（任意）</label>
+          <input id="item-url" type="url" placeholder="https://..." class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="modal-item" class="px-4 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100">キャンセル</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-medium bg-sky-600 hover:bg-sky-700 text-white">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Expense -->
+  <div id="modal-expense" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden animate-fade-in max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <h3 id="modal-expense-title" class="font-bold text-slate-900">支出を記録</h3>
+        <button data-close-modal="modal-expense" class="p-1 rounded-lg hover:bg-slate-100 text-slate-400">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="form-expense" class="p-5 space-y-3 overflow-y-auto">
+        <input id="expense-id" type="hidden" />
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">内容</label>
+          <input id="expense-title" type="text" required placeholder="例：新幹線チケット、夕食代" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">金額（円）</label>
+            <input id="expense-amount" type="number" min="1" required class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">カテゴリ</label>
+            <select id="expense-category" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="交通">交通</option>
+              <option value="宿泊">宿泊</option>
+              <option value="食事">食事</option>
+              <option value="観光">観光</option>
+              <option value="買い物">買い物</option>
+              <option value="その他">その他</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">モード</label>
+            <select id="expense-mode" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="split">通常割り勘</option>
+              <option value="direct">個別立替・返済</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">支払った人</label>
+            <select id="expense-payer" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+        </div>
+
+        <div id="expense-split-section">
+          <label class="block text-xs font-medium text-slate-600 mb-1.5">割る対象メンバー</label>
+          <div id="expense-participants" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div id="expense-direct-section" class="hidden">
+          <label class="block text-xs font-medium text-slate-600 mb-1">受け取った／立替された人</label>
+          <select id="expense-recipient" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+        </div>
+
+        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 cursor-pointer">
+          <input id="expense-exclude" type="checkbox" class="mt-0.5 rounded border-amber-300 text-amber-600 focus:ring-amber-500" />
+          <div>
+            <span class="text-xs font-semibold text-amber-900 block">精算から除外する</span>
+            <span class="text-[11px] text-amber-700">事前決済済みや各自負担など、総予算には含めて割り勘からは除外します</span>
+          </div>
+        </label>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">メモ（任意）</label>
+          <input id="expense-memo" type="text" placeholder="支払い方法など" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="modal-expense" class="px-4 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100">キャンセル</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Footprint -->
+  <div id="modal-footprint" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden animate-fade-in max-h-[92vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <h3 id="modal-footprint-title" class="font-bold text-slate-900">足跡を追加</h3>
+        <button data-close-modal="modal-footprint" class="p-1 rounded-lg hover:bg-slate-100 text-slate-400">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="form-footprint" class="p-5 space-y-3 overflow-y-auto">
+        <input id="fp-id" type="hidden" />
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">スポット名</label>
+          <input id="fp-title" type="text" required placeholder="例：清水寺・展望台" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="locate-fixed" class="w-3.5 h-3.5 text-sky-600"></i>
+              現在地と記録日時（自動固定）
+            </span>
+            <button type="button" id="btn-refetch-gps" class="text-[11px] font-medium text-sky-600 hover:underline">再取得</button>
+          </div>
+          <p id="fp-gps-status" class="text-xs text-slate-500">位置情報を取得中...</p>
+          <div class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+            <span id="fp-coord-display">座標: 未取得</span>
+            <span id="fp-datetime-display"></span>
+          </div>
+          <input id="fp-date" type="hidden" />
+          <input id="fp-lat" type="hidden" />
+          <input id="fp-lng" type="hidden" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">タグ</label>
+          <select id="fp-tag" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <option value="観光">観光</option>
+            <option value="グルメ">グルメ</option>
+            <option value="カフェ">カフェ</option>
+            <option value="絶景">絶景</option>
+            <option value="宿泊">宿泊</option>
+            <option value="その他">その他</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">お気に入りの写真（1枚・自動リサイズ保存）</label>
+          <input id="fp-photo-input" type="file" accept="image/*" class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100" />
+          <div id="fp-photo-preview-wrap" class="hidden mt-2 relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+            <img id="fp-photo-preview" src="" alt="プレビュー" class="w-full h-40 object-cover" />
+            <button type="button" id="btn-remove-fp-photo" class="absolute top-2 right-2 p-1 rounded-full bg-slate-900/70 text-white hover:bg-slate-900 transition" title="写真を削除">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">ひとことメモ</label>
+          <textarea id="fp-memo" rows="2" placeholder="その時の思い出や感想など" class="w-full text-sm rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="modal-footprint" class="px-4 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100">キャンセル</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-medium bg-sky-600 hover:bg-sky-700 text-white">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Confirm -->
+  <div id="modal-confirm" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm shadow-xl p-5 animate-fade-in">
+      <h3 id="confirm-title" class="font-bold text-slate-900 mb-1">確認</h3>
+      <p id="confirm-message" class="text-sm text-slate-600 mb-4"></p>
+      <div class="flex justify-end gap-2">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100">キャンセル</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-xl text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'tabimemo_travel_app_v1';
+
+      const CATEGORY_META = {
+        '観光': { icon: 'landmark', color: 'bg-sky-50 text-sky-700 border-sky-200' },
+        'グルメ': { icon: 'utensils', color: 'bg-orange-50 text-orange-700 border-orange-200' },
+        '移動': { icon: 'train-front', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+        '宿泊': { icon: 'bed-double', color: 'bg-purple-50 text-purple-700 border-purple-200' },
+        '買い物': { icon: 'shopping-bag', color: 'bg-pink-50 text-pink-700 border-pink-200' },
+        'その他': { icon: 'sparkles', color: 'bg-slate-100 text-slate-700 border-slate-200' }
+      };
+
+      const EXPENSE_COLORS = {
+        '交通': '#6366f1',
+        '宿泊': '#a855f7',
+        '食事': '#f97316',
+        '観光': '#0ea5e9',
+        '買い物': '#ec4899',
+        'その他': '#94a3b8'
+      };
+
+      const PACKING_CATEGORIES = ['すべて', '必需品', '衣類', 'ガジェット', '洗面・ケア', 'その他'];
+
+      function createDefaultState() {
+        return {
+          trip: {
+            title: '京都・大阪 2泊3日サンプル旅',
+            destination: '京都・大阪',
+            startDate: '2027-01-16',
+            endDate: '2027-01-18',
+            budget: 120000
+          },
+          members: [
+            { id: 'm1', name: 'メンバーA' },
+            { id: 'm2', name: 'メンバーB' },
+            { id: 'm3', name: 'メンバーC' }
+          ],
+          items: [
+            { id: 'i1', day: 1, time: '09:30', title: '京都駅集合・コインロッカーに荷物を預ける', category: '移動', cost: 700, memo: '中央口付近のロッカーを利用', url: '' },
+            { id: 'i2', day: 1, time: '10:30', title: '清水寺・三年坂を散策', category: '観光', cost: 500, memo: '午前中のうちに回る', url: '' },
+            { id: 'i3', day: 1, time: '12:30', title: '祇園周辺で京ランチ', category: 'グルメ', cost: 2500, memo: 'おばんざい定食の候補をチェック', url: '' },
+            { id: 'i4', day: 1, time: '16:00', title: 'ホテルチェックイン', category: '宿泊', cost: 0, memo: '駅徒歩5分・荷物を置いて休憩', url: '' },
+            { id: 'i5', day: 2, time: '10:00', title: '伏見稲荷大社', category: '観光', cost: 0, memo: '千本鳥居で写真撮影', url: '' },
+            { id: 'i6', day: 2, time: '13:00', title: '大阪へ移動・道頓堀で食べ歩き', category: 'グルメ', cost: 3000, memo: 'たこ焼き・串カツなど', url: '' },
+            { id: 'i7', day: 3, time: '11:00', title: 'お土産購入・カフェ休憩', category: '買い物', cost: 4000, memo: '帰りの電車前にまとめる', url: '' }
+          ],
+          expenses: [
+            { id: 'e1', title: 'ホテル宿泊費（2泊・事前決済）', amount: 48000, category: '宿泊', payerId: 'm1', mode: 'split', participantIds: ['m1', 'm2', 'm3'], recipientId: '', excludeFromSettlement: true, memo: 'クレカ事前決済済み（各自別払い済）' },
+            { id: 'e2', title: '初日ディナー', amount: 13500, category: '食事', payerId: 'm1', mode: 'split', participantIds: ['m1', 'm2', 'm3'], recipientId: '', excludeFromSettlement: false, memo: '' },
+            { id: 'e3', title: '観光施設・レンタカー代', amount: 9600, category: '交通', payerId: 'm2', mode: 'split', participantIds: ['m1', 'm2', 'm3'], recipientId: '', excludeFromSettlement: false, memo: '' },
+            { id: 'e4', title: 'お土産代の個別立替', amount: 2400, category: '買い物', payerId: 'm3', mode: 'direct', participantIds: [], recipientId: 'm2', excludeFromSettlement: false, memo: 'Bさん分のみ購入' }
+          ],
+          footprints: [
+            { id: 'f1', title: '京都駅', date: '2027-01-16', tag: '観光', lat: 34.9851603, lng: 135.7584294, memo: '旅のスタート地点！ここから東山方面へ出発。', photo: '' },
+            { id: 'f2', title: '清水寺', date: '2027-01-16', tag: '絶景', lat: 34.9948282, lng: 135.7848819, memo: '舞台からの眺めが最高。', photo: '' },
+            { id: 'f3', title: '伏見稲荷大社', date: '2027-01-17', tag: '観光', lat: 34.9671336, lng: 135.7731847, memo: '千本鳥居をくぐって朝の散策。', photo: '' },
+            { id: 'f4', title: '道頓堀', date: '2027-01-17', tag: 'グルメ', lat: 34.670073, lng: 135.502785, memo: 'たこ焼きと串カツを食べ歩き！', photo: '' }
+          ],
+          packing: [
+            { id: 'p1', name: '財布・身分証・保険証', category: '必需品', qty: 1, checked: true },
+            { id: 'p2', name: 'スマホ・充電器', category: 'ガジェット', qty: 1, checked: true },
+            { id: 'p3', name: 'モバイルバッテリー', category: 'ガジェット', qty: 1, checked: false },
+            { id: 'p4', name: '着替え（トップス）', category: '衣類', qty: 2, checked: false },
+            { id: 'p5', name: '洗面用具・歯ブラシセット', category: '洗面・ケア', qty: 1, checked: false }
+          ]
+        };
+      }
+
+      let state = loadState();
+      let activeTab = 'itinerary';
+      let selectedDay = 1;
+      let packingFilter = 'すべて';
+      let expenseFilter = 'all';
+      let expenseChart = null;
+      let confirmCallback = null;
+      let footprintMap = null;
+      let footprintMarkersLayer = null;
+      let footprintRouteLayer = null;
+      let showRouteLine = true;
+      let tempFpPhotoData = '';
+      const footprintMarkerMap = {};
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return createDefaultState();
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.trip && Array.isArray(parsed.members)) {
+            if (!Array.isArray(parsed.footprints)) parsed.footprints = [];
+            return parsed;
+          }
+        } catch (e) {}
+        return createDefaultState();
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      function uid(prefix) {
+        return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+      }
+
+      function formatYen(n) {
+        const val = Number.isFinite(n) ? Math.round(n) : 0;
+        return '¥' + val.toLocaleString('ja-JP');
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function getDurationInfo() {
+        const start = new Date(state.trip.startDate + 'T00:00:00');
+        const end = new Date(state.trip.endDate + 'T00:00:00');
+        if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) {
+          return { days: 1, nights: 0, startDate: null };
+        }
+        const diffDays = Math.round((end - start) / 86400000);
+        return { days: diffDays + 1, nights: diffDays, startDate: start };
+      }
+
+      function formatDayDate(dayIndex) {
+        const info = getDurationInfo();
+        if (!info.startDate) return '';
+        const d = new Date(info.startDate.getTime() + (dayIndex - 1) * 86400000);
+        const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+        return `${d.getMonth() + 1}/${d.getDate()}(${weekdays[d.getDay()]})`;
+      }
+
+      function getMemberName(id) {
+        const m = state.members.find(x => x.id === id);
+        return m ? m.name : '不明';
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.add('hidden'), 2400);
+      }
+
+      function openModal(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+      }
+
+      function closeModal(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+
+      function askConfirm(title, message, onOk) {
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        confirmCallback = onOk;
+        openModal('modal-confirm');
+      }
+
+      // --- Rendering ---
+      function renderHeader() {
+        const { days, nights } = getDurationInfo();
+        document.getElementById('header-title').textContent = state.trip.title || 'たびメモ';
+        const parts = [];
+        if (state.trip.destination) parts.push(state.trip.destination);
+        if (state.trip.startDate && state.trip.endDate) parts.push(`${state.trip.startDate} 〜 ${state.trip.endDate}`);
+        document.getElementById('header-subtitle').textContent = parts.join(' ｜ ');
+
+        const badge = document.getElementById('header-duration-badge');
+        badge.textContent = nights > 0 ? `${nights}泊${days}日` : `日帰り`;
+
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          const isActive = btn.dataset.tab === activeTab;
+          btn.className = 'nav-tab flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition ' +
+            (isActive
+              ? 'border-sky-600 text-sky-700'
+              : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300');
+        });
+
+        document.querySelectorAll('.tab-panel').forEach(panel => {
+          panel.classList.toggle('hidden', panel.id !== 'tab-' + activeTab);
+        });
+      }
+
+      function renderItinerary() {
+        const { days } = getDurationInfo();
+        if (selectedDay > days) selectedDay = days;
+        if (selectedDay < 1) selectedDay = 1;
+
+        const selector = document.getElementById('day-selector');
+        let pills = '';
+        for (let d = 1; d <= days; d++) {
+          const active = d === selectedDay;
+          const dateLabel = formatDayDate(d);
+          pills += `<button data-day="${d}" class="day-pill px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition border ${
+            active
+              ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+          }">Day ${d}${dateLabel ? ' ' + dateLabel : ''}</button>`;
+        }
+        selector.innerHTML = pills;
+
+        const dayItems = state.items
+          .filter(it => Number(it.day) === selectedDay)
+          .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+
+        const dayCost = dayItems.reduce((sum, it) => sum + (Number(it.cost) || 0), 0);
+        document.getElementById('day-summary-bar').innerHTML = `
+          <div class="flex items-center gap-2.5">
+            <span class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 text-xs font-bold">Day ${selectedDay}</span>
+            <span class="text-sm font-semibold text-slate-800">${escapeHtml(formatDayDate(selectedDay) || 'スケジュール')}</span>
+          </div>
+          <div class="flex items-center gap-4 text-xs text-slate-600">
+            <span>予定数: <strong class="text-slate-900">${dayItems.length}件</strong></span>
+            <span>予算目安: <strong class="text-slate-900">${formatYen(dayCost)}</strong></span>
+          </div>
+        `;
+
+        const list = document.getElementById('itinerary-list');
+        if (dayItems.length === 0) {
+          list.innerHTML = `
+            <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+              <i data-lucide="calendar-plus" class="w-8 h-8 text-slate-300 mx-auto mb-2"></i>
+              <p class="text-sm text-slate-500">Day ${selectedDay} の予定はまだありません</p>
+              <p class="text-xs text-slate-400 mt-1">右上の「予定を追加」ボタンから登録できます</p>
+            </div>`;
+          return;
+        }
+
+        list.innerHTML = dayItems.map(it => {
+          const meta = CATEGORY_META[it.category] || CATEGORY_META['その他'];
+          return `
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 flex gap-3.5 items-start shadow-xs hover:border-sky-200 transition">
+              <div class="w-14 shrink-0 text-center pt-0.5">
+                <span class="text-sm font-bold text-slate-900 tabular-nums">${escapeHtml(it.time || '--:--')}</span>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${meta.color}">
+                    <i data-lucide="${meta.icon}" class="w-3 h-3"></i>
+                    ${escapeHtml(it.category)}
+                  </span>
+                  ${Number(it.cost) > 0 ? `<span class="text-xs font-medium text-slate-500">${formatYen(it.cost)}</span>` : ''}
+                </div>
+                <h4 class="text-sm font-bold text-slate-900 break-words">${escapeHtml(it.title)}</h4>
+                ${it.memo ? `<p class="text-xs text-slate-500 mt-1 whitespace-pre-wrap">${escapeHtml(it.memo)}</p>` : ''}
+                ${it.url ? `<a href="${escapeHtml(it.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs text-sky-600 hover:underline mt-1.5">
+                  <i data-lucide="external-link" class="w-3 h-3"></i>リンクを開く
+                </a>` : ''}
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button data-edit-item="${escapeHtml(it.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition" title="編集">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button data-delete-item="${escapeHtml(it.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="削除">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      function calculateSettlement() {
+        const balances = {};
+        state.members.forEach(m => { balances[m.id] = 0; });
+
+        state.expenses.forEach(ex => {
+          if (ex.excludeFromSettlement) return;
+          const amount = Number(ex.amount) || 0;
+          if (amount <= 0) return;
+
+          if (ex.mode === 'direct') {
+            if (balances[ex.payerId] !== undefined && balances[ex.recipientId] !== undefined && ex.payerId !== ex.recipientId) {
+              balances[ex.payerId] += amount;
+              balances[ex.recipientId] -= amount;
+            }
+          } else {
+            const validParticipants = (ex.participantIds || []).filter(id => balances[id] !== undefined);
+            if (validParticipants.length === 0 || balances[ex.payerId] === undefined) return;
+            const share = amount / validParticipants.length;
+            balances[ex.payerId] += amount;
+            validParticipants.forEach(pid => {
+              balances[pid] -= share;
+            });
+          }
+        });
+
+        const creditors = [];
+        const debtors = [];
+        Object.entries(balances).forEach(([id, bal]) => {
+          const rounded = Math.round(bal);
+          if (rounded > 1) creditors.push({ id, amount: rounded });
+          else if (rounded < -1) debtors.push({ id, amount: -rounded });
+        });
+
+        creditors.sort((a, b) => b.amount - a.amount);
+        debtors.sort((a, b) => b.amount - a.amount);
+
+        const transfers = [];
+        let i = 0, j = 0;
+        while (i < debtors.length && j < creditors.length) {
+          const amt = Math.min(debtors[i].amount, creditors[j].amount);
+          if (amt > 0) {
+            transfers.push({ fromId: debtors[i].id, toId: creditors[j].id, amount: amt });
+          }
+          debtors[i].amount -= amt;
+          creditors[j].amount -= amt;
+          if (debtors[i].amount <= 1) i++;
+          if (creditors[j].amount <= 1) j++;
+        }
+
+        return { balances, transfers };
+      }
+
+      function renderExpenses() {
+        const total = state.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        const eligible = state.expenses.filter(e => !e.excludeFromSettlement).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        const memberCount = state.members.length || 1;
+        const avg = Math.round(total / memberCount);
+        const budget = Number(state.trip.budget) || 0;
+        const diff = budget > 0 ? budget - total : null;
+
+        document.getElementById('expense-kpis').innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs">
+            <p class="text-[11px] font-medium text-slate-500">総支出</p>
+            <p class="text-lg font-bold text-slate-900 mt-0.5 tabular-nums">${formatYen(total)}</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs">
+            <p class="text-[11px] font-medium text-slate-500">1人あたり目安</p>
+            <p class="text-lg font-bold text-indigo-600 mt-0.5 tabular-nums">${formatYen(avg)}</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs">
+            <p class="text-[11px] font-medium text-slate-500">精算対象額</p>
+            <p class="text-lg font-bold text-emerald-600 mt-0.5 tabular-nums">${formatYen(eligible)}</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs">
+            <p class="text-[11px] font-medium text-slate-500">${budget > 0 ? '目標予算との差' : '目標予算'}</p>
+            <p class="text-lg font-bold mt-0.5 tabular-nums ${diff !== null ? (diff >= 0 ? 'text-sky-600' : 'text-rose-600') : 'text-slate-400'}">${diff !== null ? (diff >= 0 ? '+' : '') + formatYen(diff) : '未設定'}</p>
+          </div>
+        `;
+
+        // Chart
+        const catTotals = {};
+        state.expenses.forEach(ex => {
+          const c = ex.category || 'その他';
+          catTotals[c] = (catTotals[c] || 0) + (Number(ex.amount) || 0);
+        });
+        const labels = Object.keys(catTotals).filter(k => catTotals[k] > 0);
+        const canvas = document.getElementById('expense-chart');
+        const emptyMsg = document.getElementById('expense-chart-empty');
+        if (expenseChart) {
+          expenseChart.destroy();
+          expenseChart = null;
+        }
+        if (labels.length === 0) {
+          canvas.classList.add('hidden');
+          emptyMsg.classList.remove('hidden');
+        } else {
+          canvas.classList.remove('hidden');
+          emptyMsg.classList.add('hidden');
+          expenseChart = new Chart(canvas, {
+            type: 'doughnut',
+            data: {
+              labels,
+              datasets: [{
+                data: labels.map(k => catTotals[k]),
+                backgroundColor: labels.map(k => EXPENSE_COLORS[k] || '#94a3b8'),
+                borderWidth: 2,
+                borderColor: '#ffffff'
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+                tooltip: {
+                  callbacks: {
+                    label: (ctx) => `${ctx.label}: ${formatYen(ctx.parsed)}`
+                  }
+                }
+              },
+              cutout: '62%'
+            }
+          });
+        }
+
+        // Settlement
+        const { balances, transfers } = calculateSettlement();
+        const settleEl = document.getElementById('settlement-list');
+        if (transfers.length === 0) {
+          settleEl.innerHTML = `
+            <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-center text-xs text-emerald-700 font-medium">
+              精算はすべて完了しています
+            </div>`;
+        } else {
+          settleEl.innerHTML = transfers.map(t => `
+            <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="flex items-center gap-2 text-xs font-medium text-slate-800">
+                <span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 font-bold">${escapeHtml(getMemberName(t.fromId))}</span>
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-slate-400"></i>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 font-bold">${escapeHtml(getMemberName(t.toId))}</span>
+              </div>
+              <span class="text-sm font-bold text-slate-900 tabular-nums">${formatYen(t.amount)}</span>
+            </div>
+          `).join('');
+        }
+
+        document.getElementById('member-balances').innerHTML = state.members.map(m => {
+          const b = Math.round(balances[m.id] || 0);
+          const cls = b > 0 ? 'text-emerald-600' : (b < 0 ? 'text-rose-600' : 'text-slate-500');
+          return `
+            <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 text-xs">
+              <span class="text-slate-600 truncate">${escapeHtml(m.name)}</span>
+              <span class="font-bold tabular-nums ${cls}">${b > 0 ? '+' : ''}${formatYen(b)}</span>
+            </div>`;
+        }).join('');
+
+        // Filtered Expense List
+        const filtered = state.expenses.filter(ex => {
+          if (expenseFilter === 'split') return ex.mode !== 'direct' && !ex.excludeFromSettlement;
+          if (expenseFilter === 'direct') return ex.mode === 'direct';
+          if (expenseFilter === 'excluded') return !!ex.excludeFromSettlement;
+          return true;
+        });
+
+        const listEl = document.getElementById('expense-list');
+        if (filtered.length === 0) {
+          listEl.innerHTML = `<p class="text-center text-xs text-slate-400 py-8">該当する支出データがありません</p>`;
+          return;
+        }
+
+        listEl.innerHTML = filtered.map(ex => {
+          const badges = [];
+          if (ex.excludeFromSettlement) {
+            badges.push(`<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">精算除外</span>`);
+          }
+          if (ex.mode === 'direct') {
+            badges.push(`<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-fuchsia-100 text-fuchsia-800">個別立替</span>`);
+          }
+          const detail = ex.mode === 'direct'
+            ? `${escapeHtml(getMemberName(ex.payerId))} → ${escapeHtml(getMemberName(ex.recipientId))}`
+            : `支払: ${escapeHtml(getMemberName(ex.payerId))} ／ 対象: ${(ex.participantIds || []).map(getMemberName).map(escapeHtml).join('・') || 'なし'}`;
+
+          return `
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
+                  <span class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(ex.title)}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">${escapeHtml(ex.category)}</span>
+                  ${badges.join('')}
+                </div>
+                <p class="text-[11px] text-slate-500 truncate">${detail}${ex.memo ? ' ｜ ' + escapeHtml(ex.memo) : ''}</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-sm font-bold text-slate-900 tabular-nums ${ex.excludeFromSettlement ? 'line-through text-slate-400' : ''}">${formatYen(ex.amount)}</span>
+                <button data-edit-expense="${escapeHtml(ex.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition" title="編集">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button data-delete-expense="${escapeHtml(ex.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="削除">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      function renderPacking() {
+        const total = state.packing.length;
+        const done = state.packing.filter(p => p.checked).length;
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        document.getElementById('packing-progress-text').textContent = `${done} / ${total} 項目完了（${pct}%）`;
+        document.getElementById('packing-progress-bar').style.width = pct + '%';
+
+        document.getElementById('packing-filters').innerHTML = PACKING_CATEGORIES.map(cat => {
+          const active = cat === packingFilter;
+          return `<button data-pack-filter="${escapeHtml(cat)}" class="px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap border transition ${
+            active ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+          }">${escapeHtml(cat)}</button>`;
+        }).join('');
+
+        const filtered = packingFilter === 'すべて'
+          ? state.packing
+          : state.packing.filter(p => p.category === packingFilter);
+
+        const list = document.getElementById('packing-list');
+        if (filtered.length === 0) {
+          list.innerHTML = `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-xs text-slate-400">該当する持ち物はありません</div>`;
+          return;
+        }
+
+        list.innerHTML = filtered.map(p => `
+          <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-3 transition ${p.checked ? 'opacity-65' : ''}">
+            <label class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
+              <input type="checkbox" data-toggle-pack="${escapeHtml(p.id)}" ${p.checked ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+              <div class="min-w-0">
+                <span class="text-sm font-medium ${p.checked ? 'line-through text-slate-400' : 'text-slate-800'} break-words">${escapeHtml(p.name)}</span>
+                <div class="flex items-center gap-2 mt-0.5">
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">${escapeHtml(p.category)}</span>
+                  <span class="text-[11px] text-slate-400">× ${p.qty}</span>
+                </div>
+              </div>
+            </label>
+            <button data-delete-pack="${escapeHtml(p.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `).join('');
+      }
+
+      function renderDataTab() {
+        document.getElementById('members-list').innerHTML = state.members.map((m, idx) => `
+          <div class="flex items-center gap-2">
+            <span class="w-7 h-7 rounded-full bg-sky-100 text-sky-700 text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+            <input type="text" data-rename-member="${escapeHtml(m.id)}" value="${escapeHtml(m.name)}" class="flex-1 text-sm rounded-lg border border-slate-200 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <button data-delete-member="${escapeHtml(m.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition ${state.members.length <= 1 ? 'opacity-30 pointer-events-none' : ''}" title="削除">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `).join('');
+      }
+
+      function ensureFootprintMap() {
+        if (!window.L) return null;
+        if (!footprintMap) {
+          footprintMap = L.map('footprint-map', { zoomControl: true }).setView([34.9851603, 135.7584294], 10);
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, USGS, Esri Japan, METI',
+            maxZoom: 19
+          }).addTo(footprintMap);
+          footprintMarkersLayer = L.layerGroup().addTo(footprintMap);
+          footprintRouteLayer = L.layerGroup().addTo(footprintMap);
+
+          // 地図タップでの登録は無効（現在地チェックイン専用）
+        }
+        setTimeout(() => { if (footprintMap) footprintMap.invalidateSize(); }, 60);
+        return footprintMap;
+      }
+
+      function renderFootprints() {
+        if (!Array.isArray(state.footprints)) state.footprints = [];
+        const sorted = [...state.footprints].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        document.getElementById('footprint-count-badge').textContent = `${sorted.length} スポット`;
+        document.getElementById('toggle-route-label').textContent = `ルート線: ${showRouteLine ? 'ON' : 'OFF'}`;
+
+        const map = ensureFootprintMap();
+        if (map && footprintMarkersLayer && footprintRouteLayer) {
+          footprintMarkersLayer.clearLayers();
+          footprintRouteLayer.clearLayers();
+          Object.keys(footprintMarkerMap).forEach(k => delete footprintMarkerMap[k]);
+
+          const coords = [];
+          sorted.forEach((fp, idx) => {
+            const lat = Number(fp.lat);
+            const lng = Number(fp.lng);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+            coords.push([lat, lng]);
+
+            const iconHtml = fp.photo
+              ? `<div class="footprint-marker-wrap"><div class="footprint-pin-photo"><img src="${fp.photo}" alt="${escapeHtml(fp.title)}" /></div></div>`
+              : `<div class="footprint-marker-wrap"><div class="footprint-pin-default">${idx + 1}</div></div>`;
+
+            const customIcon = L.divIcon({
+              html: iconHtml,
+              className: '',
+              iconSize: fp.photo ? [44, 44] : [34, 34],
+              iconAnchor: fp.photo ? [22, 22] : [17, 17],
+              popupAnchor: [0, -18]
+            });
+
+            const popupHtml = `
+              <div class="text-slate-800">
+                ${fp.photo ? `<img src="${fp.photo}" alt="${escapeHtml(fp.title)}" class="w-full h-32 object-cover block" />` : ''}
+                <div class="p-3">
+                  <div class="flex items-center gap-1.5 mb-1">
+                    <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 text-[10px] font-semibold">${escapeHtml(fp.tag || '観光')}</span>
+                    <span class="text-[10px] text-slate-400">${escapeHtml(fp.date || '')}</span>
+                  </div>
+                  <div class="text-xs font-bold text-slate-900 mb-1">${escapeHtml(fp.title)}</div>
+                  ${fp.memo ? `<p class="text-[11px] text-slate-600 mb-2 leading-snug">${escapeHtml(fp.memo)}</p>` : ''}
+                  <div class="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-100">
+                    <button type="button" data-edit-fp="${escapeHtml(fp.id)}" class="px-2 py-1 rounded text-[10px] font-medium bg-slate-100 hover:bg-sky-100 text-slate-700">編集</button>
+                    <button type="button" data-delete-fp="${escapeHtml(fp.id)}" class="px-2 py-1 rounded text-[10px] font-medium bg-rose-50 hover:bg-rose-100 text-rose-600">削除</button>
+                  </div>
+                </div>
+              </div>
+            `;
+
+            const marker = L.marker([lat, lng], { icon: customIcon }).bindPopup(popupHtml).addTo(footprintMarkersLayer);
+            footprintMarkerMap[fp.id] = marker;
+          });
+
+          if (showRouteLine && coords.length >= 2) {
+            L.polyline(coords, {
+              color: '#0284c7',
+              weight: 3,
+              opacity: 0.75,
+              dashArray: '6, 8'
+            }).addTo(footprintRouteLayer);
+          }
+
+          if (coords.length > 0 && !map._fitDone) {
+            map.fitBounds(coords, { padding: [40, 40], maxZoom: 13 });
+            map._fitDone = true;
+          }
+        }
+
+        const grid = document.getElementById('footprint-grid');
+        if (sorted.length === 0) {
+          grid.innerHTML = `
+            <div class="col-span-full bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+              <i data-lucide="map-pin" class="w-8 h-8 text-slate-300 mx-auto mb-2"></i>
+              <p class="text-sm text-slate-500">まだ足跡がありません</p>
+              <p class="text-xs text-slate-400 mt-1">地図をクリックするか「足跡を追加」ボタンから登録できます</p>
+            </div>`;
+          return;
+        }
+
+        grid.innerHTML = sorted.map((fp, idx) => `
+          <div data-focus-fp="${escapeHtml(fp.id)}" class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:border-sky-300 transition cursor-pointer flex flex-col">
+            <div class="relative h-36 bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center overflow-hidden">
+              ${fp.photo
+                ? `<img src="${fp.photo}" alt="${escapeHtml(fp.title)}" class="w-full h-full object-cover" />`
+                : `<div class="flex flex-col items-center text-sky-600/70"><i data-lucide="camera" class="w-7 h-7 mb-1"></i><span class="text-[11px] font-medium">写真なし（編集で追加）</span></div>`}
+              <span class="absolute top-2.5 left-2.5 w-6 h-6 rounded-full bg-slate-900/75 text-white text-[11px] font-bold flex items-center justify-center">${idx + 1}</span>
+              <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-white/90 text-slate-700 text-[10px] font-semibold shadow-xs">${escapeHtml(fp.tag || '観光')}</span>
+            </div>
+            <div class="p-3.5 flex-1 flex flex-col">
+              <div class="flex items-start justify-between gap-2">
+                <h4 class="text-sm font-bold text-slate-900 line-clamp-1">${escapeHtml(fp.title)}</h4>
+                <span class="text-[11px] text-slate-400 shrink-0">${escapeHtml(fp.date || '')}</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-1 line-clamp-2 flex-1">${escapeHtml(fp.memo || 'メモなし')}</p>
+              <div class="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100">
+                <span class="text-[10px] text-slate-400 tabular-nums">${Number(fp.lat).toFixed(4)}, ${Number(fp.lng).toFixed(4)}</span>
+                <div class="flex items-center gap-1">
+                  <button type="button" data-edit-fp="${escapeHtml(fp.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition" title="編集">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button type="button" data-delete-fp="${escapeHtml(fp.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="削除">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function setFpPhotoPreview(dataUrl) {
+        tempFpPhotoData = dataUrl || '';
+        const wrap = document.getElementById('fp-photo-preview-wrap');
+        const img = document.getElementById('fp-photo-preview');
+        if (tempFpPhotoData) {
+          img.src = tempFpPhotoData;
+          wrap.classList.remove('hidden');
+        } else {
+          img.src = '';
+          wrap.classList.add('hidden');
+        }
+      }
+
+      function requestCurrentLocationForCheckin() {
+        const statusEl = document.getElementById('fp-gps-status');
+        const coordEl = document.getElementById('fp-coord-display');
+        const submitBtn = document.getElementById('btn-fp-submit');
+        const latInput = document.getElementById('fp-lat');
+        const lngInput = document.getElementById('fp-lng');
+
+        latInput.value = '';
+        lngInput.value = '';
+        submitBtn.disabled = true;
+
+        if (!navigator.geolocation) {
+          statusEl.textContent = 'このブラウザは現在地取得（Geolocation）に対応していません。';
+          statusEl.className = 'text-xs text-rose-600 font-medium';
+          coordEl.textContent = '座標: 取得不可';
+          return;
+        }
+
+        statusEl.textContent = '現在地を取得しています...（位置情報の許可が必要です）';
+        statusEl.className = 'text-xs text-sky-600 font-medium';
+        coordEl.textContent = '座標: 取得中...';
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lat = Number(pos.coords.latitude.toFixed(6));
+            const lng = Number(pos.coords.longitude.toFixed(6));
+            const acc = Math.round(pos.coords.accuracy || 0);
+            latInput.value = lat;
+            lngInput.value = lng;
+            statusEl.textContent = `現在地を取得しました（誤差目安: 約${acc}m）`;
+            statusEl.className = 'text-xs text-emerald-600 font-medium';
+            coordEl.textContent = `座標: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+            submitBtn.disabled = false;
+          },
+          (err) => {
+            let msg = '現在地を取得できませんでした。';
+            if (err && err.code === 1) msg = '位置情報の利用が許可されていません。端末・ブラウザの設定から許可して「再取得」を押してください。';
+            else if (err && err.code === 3) msg = '位置情報の取得がタイムアウトしました。電波の良い場所で「再取得」を押してください。';
+            statusEl.textContent = msg;
+            statusEl.className = 'text-xs text-rose-600 font-medium';
+            coordEl.textContent = '座標: 未取得';
+            submitBtn.disabled = true;
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      }
+
+      function getNowDateString() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function openFootprintModal(fp, isNewCheckin) {
+        const isEdit = !!(fp && fp.id && !isNewCheckin);
+        document.getElementById('modal-footprint-title').textContent = isEdit ? '足跡を編集（場所・ひとこと・写真のみ）' : '現在地でチェックイン';
+        document.getElementById('fp-id').value = isEdit ? fp.id : '';
+        document.getElementById('fp-title').value = isEdit ? (fp.title || '') : '';
+        document.getElementById('fp-tag').value = isEdit && fp.tag ? fp.tag : '観光';
+        document.getElementById('fp-memo').value = isEdit ? (fp.memo || '') : '';
+        document.getElementById('fp-photo-input').value = '';
+        setFpPhotoPreview(isEdit ? (fp.photo || '') : '');
+
+        const statusEl = document.getElementById('fp-gps-status');
+        const coordEl = document.getElementById('fp-coord-display');
+        const dtEl = document.getElementById('fp-datetime-display');
+        const refetchBtn = document.getElementById('btn-refetch-gps');
+        const submitBtn = document.getElementById('btn-fp-submit');
+
+        if (isEdit) {
+          document.getElementById('fp-date').value = fp.date || '';
+          document.getElementById('fp-lat').value = fp.lat;
+          document.getElementById('fp-lng').value = fp.lng;
+          statusEl.textContent = '記録済みの現在地・日時は変更できません。';
+          statusEl.className = 'text-xs text-slate-500';
+          coordEl.textContent = `座標: ${Number(fp.lat).toFixed(5)}, ${Number(fp.lng).toFixed(5)}`;
+          dtEl.textContent = fp.date || '';
+          refetchBtn.classList.add('hidden');
+          submitBtn.disabled = false;
+          submitBtn.textContent = '変更を保存';
+        } else {
+          const todayStr = getNowDateString();
+          document.getElementById('fp-date').value = todayStr;
+          dtEl.textContent = `記録日: ${todayStr}（今日）`;
+          refetchBtn.classList.remove('hidden');
+          submitBtn.textContent = 'チェックインを保存';
+          requestCurrentLocationForCheckin();
+        }
+
+        openModal('modal-footprint');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function compressImageFile(file, maxWidth, quality) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              let w = img.width;
+              let h = img.height;
+              if (w > maxWidth) {
+                h = Math.round(h * (maxWidth / w));
+                w = maxWidth;
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            };
+            img.onerror = reject;
+            img.src = ev.target.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function renderAll() {
+        renderHeader();
+        if (activeTab === 'itinerary') renderItinerary();
+        if (activeTab === 'expenses') renderExpenses();
+        if (activeTab === 'map') renderFootprints();
+        if (activeTab === 'packing') renderPacking();
+        if (activeTab === 'data') renderDataTab();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // --- Modals & Form Helpers ---
+      function openTripModal() {
+        document.getElementById('trip-title').value = state.trip.title || '';
+        document.getElementById('trip-dest').value = state.trip.destination || '';
+        document.getElementById('trip-start').value = state.trip.startDate || '';
+        document.getElementById('trip-end').value = state.trip.endDate || '';
+        document.getElementById('trip-budget').value = state.trip.budget || '';
+        openModal('modal-trip');
+      }
+
+      function openItemModal(item) {
+        const { days } = getDurationInfo();
+        const daySel = document.getElementById('item-day');
+        daySel.innerHTML = '';
+        for (let d = 1; d <= days; d++) {
+          const opt = document.createElement('option');
+          opt.value = d;
+          opt.textContent = `Day ${d} ${formatDayDate(d)}`;
+          daySel.appendChild(opt);
+        }
+
+        if (item) {
+          document.getElementById('modal-item-title').textContent = '予定を編集';
+          document.getElementById('item-id').value = item.id;
+          document.getElementById('item-day').value = item.day;
+          document.getElementById('item-time').value = item.time || '10:00';
+          document.getElementById('item-title').value = item.title || '';
+          document.getElementById('item-category').value = item.category || '観光';
+          document.getElementById('item-cost').value = item.cost || 0;
+          document.getElementById('item-memo').value = item.memo || '';
+          document.getElementById('item-url').value = item.url || '';
+        } else {
+          document.getElementById('modal-item-title').textContent = '予定を追加';
+          document.getElementById('item-id').value = '';
+          document.getElementById('item-day').value = selectedDay;
+          document.getElementById('item-time').value = '10:00';
+          document.getElementById('item-title').value = '';
+          document.getElementById('item-category').value = '観光';
+          document.getElementById('item-cost').value = 0;
+          document.getElementById('item-memo').value = '';
+          document.getElementById('item-url').value = '';
+        }
+        openModal('modal-item');
+      }
+
+      function syncExpenseModeUI() {
+        const mode = document.getElementById('expense-mode').value;
+        document.getElementById('expense-split-section').classList.toggle('hidden', mode === 'direct');
+        document.getElementById('expense-direct-section').classList.toggle('hidden', mode !== 'direct');
+      }
+
+      function openExpenseModal(ex) {
+        const payerSel = document.getElementById('expense-payer');
+        const recipSel = document.getElementById('expense-recipient');
+        const partWrap = document.getElementById('expense-participants');
+
+        const memberOpts = state.members.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`).join('');
+        payerSel.innerHTML = memberOpts;
+        recipSel.innerHTML = memberOpts;
+
+        const selectedIds = ex ? (ex.participantIds || []) : state.members.map(m => m.id);
+        partWrap.innerHTML = state.members.map(m => `
+          <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs cursor-pointer">
+            <input type="checkbox" name="participant" value="${escapeHtml(m.id)}" ${selectedIds.includes(m.id) ? 'checked' : ''} class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>${escapeHtml(m.name)}</span>
+          </label>
+        `).join('');
+
+        if (ex) {
+          document.getElementById('modal-expense-title').textContent = '支出を編集';
+          document.getElementById('expense-id').value = ex.id;
+          document.getElementById('expense-title').value = ex.title || '';
+          document.getElementById('expense-amount').value = ex.amount || '';
+          document.getElementById('expense-category').value = ex.category || '食事';
+          document.getElementById('expense-mode').value = ex.mode || 'split';
+          payerSel.value = ex.payerId || (state.members[0]?.id || '');
+          recipSel.value = ex.recipientId || (state.members[1]?.id || state.members[0]?.id || '');
+          document.getElementById('expense-exclude').checked = !!ex.excludeFromSettlement;
+          document.getElementById('expense-memo').value = ex.memo || '';
+        } else {
+          document.getElementById('modal-expense-title').textContent = '支出を記録';
+          document.getElementById('expense-id').value = '';
+          document.getElementById('expense-title').value = '';
+          document.getElementById('expense-amount').value = '';
+          document.getElementById('expense-category').value = '食事';
+          document.getElementById('expense-mode').value = 'split';
+          payerSel.value = state.members[0]?.id || '';
+          recipSel.value = state.members[1]?.id || state.members[0]?.id || '';
+          document.getElementById('expense-exclude').checked = false;
+          document.getElementById('expense-memo').value = '';
+        }
+        syncExpenseModeUI();
+        openModal('modal-expense');
+      }
+
+      function generatePackingTemplate() {
+        const { nights, days } = getDurationInfo();
+        const countBase = Math.max(1, nights);
+        const templates = [
+          { name: '下着・インナー', category: '衣類', qty: countBase + 1 },
+          { name: '靴下', category: '衣類', qty: countBase + 1 },
+          { name: '着替え（トップス）', category: '衣類', qty: days },
+          { name: '常備薬・絆創膏', category: '洗面・ケア', qty: 1 },
+          { name: '折りたたみ傘', category: '必需品', qty: 1 },
+          { name: 'エコバッグ', category: 'その他', qty: 1 },
+          { name: '充電器・変換プラグ', category: 'ガジェット', qty: 1 }
+        ];
+        let added = 0;
+        templates.forEach(tpl => {
+          const exists = state.packing.some(p => p.name === tpl.name);
+          if (!exists) {
+            state.packing.push({ id: uid('p'), name: tpl.name, category: tpl.category, qty: tpl.qty, checked: false });
+            added++;
+          }
+        });
+        saveState();
+        renderPacking();
+        if (window.lucide) lucide.createIcons();
+        showToast(added > 0 ? `${nights}泊${days}日向けの持ち物を${added}件追加しました` : 'テンプレート項目はすでに追加済みです');
+      }
+
+      function copyText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(() => showToast('クリップボードにコピーしました')).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('クリップボードにコピーしました');
+        } catch (e) {
+          showToast('コピーに失敗しました');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function buildSummaryText() {
+        const { days, nights } = getDurationInfo();
+        const lines = [];
+        lines.push(`【${state.trip.title}】`);
+        lines.push(`日程: ${state.trip.startDate} 〜 ${state.trip.endDate}（${nights > 0 ? nights + '泊' + days + '日' : '日帰り'}）`);
+        if (state.trip.destination) lines.push(`目的地: ${state.trip.destination}`);
+        lines.push('');
+        for (let d = 1; d <= days; d++) {
+          const dayItems = state.items.filter(i => Number(i.day) === d).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+          lines.push(`■ Day ${d} ${formatDayDate(d)}`);
+          if (dayItems.length === 0) lines.push('  （予定なし）');
+          dayItems.forEach(i => lines.push(`  ${i.time} ${i.title}${i.memo ? ' - ' + i.memo : ''}`));
+          lines.push('');
+        }
+        const total = state.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        lines.push(`■ 総支出: ${formatYen(total)}`);
+        const { transfers } = calculateSettlement();
+        if (transfers.length > 0) {
+          lines.push('■ 精算メモ:');
+          transfers.forEach(t => lines.push(`  ${getMemberName(t.fromId)} → ${getMemberName(t.toId)}: ${formatYen(t.amount)}`));
+        }
+        return lines.join('\n');
+      }
+
+      // --- Event Listeners ---
+      document.addEventListener('click', (e) => {
+        const navBtn = e.target.closest('.nav-tab');
+        if (navBtn) {
+          activeTab = navBtn.dataset.tab;
+          renderAll();
+          return;
+        }
+
+        const dayBtn = e.target.closest('[data-day]');
+        if (dayBtn) {
+          selectedDay = Number(dayBtn.dataset.day);
+          renderItinerary();
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+
+        const closeBtn = e.target.closest('[data-close-modal]');
+        if (closeBtn) {
+          closeModal(closeBtn.dataset.closeModal);
+          return;
+        }
+
+        const editItemBtn = e.target.closest('[data-edit-item]');
+        if (editItemBtn) {
+          const item = state.items.find(x => x.id === editItemBtn.dataset.editItem);
+          if (item) openItemModal(item);
+          return;
+        }
+
+        const delItemBtn = e.target.closest('[data-delete-item]');
+        if (delItemBtn) {
+          const id = delItemBtn.dataset.deleteItem;
+          askConfirm('予定を削除', 'この予定を削除しますか？', () => {
+            state.items = state.items.filter(x => x.id !== id);
+            saveState();
+            renderItinerary();
+            if (window.lucide) lucide.createIcons();
+            showToast('予定を削除しました');
+          });
+          return;
+        }
+
+        const editExpBtn = e.target.closest('[data-edit-expense]');
+        if (editExpBtn) {
+          const ex = state.expenses.find(x => x.id === editExpBtn.dataset.editExpense);
+          if (ex) openExpenseModal(ex);
+          return;
+        }
+
+        const delExpBtn = e.target.closest('[data-delete-expense]');
+        if (delExpBtn) {
+          const id = delExpBtn.dataset.deleteExpense;
+          askConfirm('支出を削除', 'この支出記録を削除しますか？', () => {
+            state.expenses = state.expenses.filter(x => x.id !== id);
+            saveState();
+            renderExpenses();
+            if (window.lucide) lucide.createIcons();
+            showToast('支出を削除しました');
+          });
+          return;
+        }
+
+        const packFilterBtn = e.target.closest('[data-pack-filter]');
+        if (packFilterBtn) {
+          packingFilter = packFilterBtn.dataset.packFilter;
+          renderPacking();
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+
+        const delPackBtn = e.target.closest('[data-delete-pack]');
+        if (delPackBtn) {
+          const id = delPackBtn.dataset.deletePack;
+          state.packing = state.packing.filter(x => x.id !== id);
+          saveState();
+          renderPacking();
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+
+        const editFpBtn = e.target.closest('[data-edit-fp]');
+        if (editFpBtn) {
+          e.stopPropagation();
+          const fp = (state.footprints || []).find(x => x.id === editFpBtn.dataset.editFp);
+          if (fp) openFootprintModal(fp, false);
+          return;
+        }
+
+        const delFpBtn = e.target.closest('[data-delete-fp]');
+        if (delFpBtn) {
+          e.stopPropagation();
+          const id = delFpBtn.dataset.deleteFp;
+          askConfirm('足跡を削除', 'このスポットと写真を削除しますか？', () => {
+            state.footprints = (state.footprints || []).filter(x => x.id !== id);
+            saveState();
+            renderFootprints();
+            if (window.lucide) lucide.createIcons();
+            showToast('足跡を削除しました');
+          });
+          return;
+        }
+
+        const focusFpCard = e.target.closest('[data-focus-fp]');
+        if (focusFpCard) {
+          const id = focusFpCard.dataset.focusFp;
+          const marker = footprintMarkerMap[id];
+          if (marker && footprintMap) {
+            footprintMap.setView(marker.getLatLng(), Math.max(footprintMap.getZoom(), 13), { animate: true });
+            marker.openPopup();
+            document.getElementById('footprint-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          return;
+        }
+
+        const delMemBtn = e.target.closest('[data-delete-member]');
+        if (delMemBtn) {
+          if (state.members.length <= 1) return;
+          const id = delMemBtn.dataset.deleteMember;
+          askConfirm('メンバーを削除', 'このメンバーを削除しますか？（関連する精算計算から除外されます）', () => {
+            state.members = state.members.filter(x => x.id !== id);
+            saveState();
+            renderDataTab();
+            if (window.lucide) lucide.createIcons();
+            showToast('メンバーを削除しました');
+          });
+          return;
+        }
+      });
+
+      document.addEventListener('change', (e) => {
+        if (e.target.matches('[data-toggle-pack]')) {
+          const id = e.target.dataset.togglePack;
+          const item = state.packing.find(x => x.id === id);
+          if (item) {
+            item.checked = e.target.checked;
+            saveState();
+            renderPacking();
+            if (window.lucide) lucide.createIcons();
+          }
+        }
+        if (e.target.matches('[data-rename-member]')) {
+          const id = e.target.dataset.renameMember;
+          const m = state.members.find(x => x.id === id);
+          const nextName = e.target.value.trim();
+          if (m && nextName) {
+            m.name = nextName;
+            saveState();
+            showToast('メンバー名を更新しました');
+          }
+        }
+      });
+
+      document.getElementById('btn-open-trip-modal').addEventListener('click', openTripModal);
+      document.getElementById('btn-add-item').addEventListener('click', () => openItemModal(null));
+      document.getElementById('btn-add-expense').addEventListener('click', () => openExpenseModal(null));
+      document.getElementById('btn-generate-packing').addEventListener('click', generatePackingTemplate);
+      document.getElementById('btn-add-footprint').addEventListener('click', () => {
+        openFootprintModal(null, true);
+      });
+      document.getElementById('btn-refetch-gps').addEventListener('click', () => {
+        requestCurrentLocationForCheckin();
+      });
+      document.getElementById('btn-toggle-route').addEventListener('click', () => {
+        showRouteLine = !showRouteLine;
+        renderFootprints();
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById('btn-remove-fp-photo').addEventListener('click', () => {
+        document.getElementById('fp-photo-input').value = '';
+        setFpPhotoPreview('');
+      });
+      document.getElementById('fp-photo-input').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressImageFile(file, 640, 0.72);
+          setFpPhotoPreview(dataUrl);
+          showToast('写真を読み込みました（自動リサイズ済み）');
+        } catch (err) {
+          showToast('写真の読み込みに失敗しました');
+        }
+      });
+      document.getElementById('form-footprint').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!Array.isArray(state.footprints)) state.footprints = [];
+        const id = document.getElementById('fp-id').value;
+        const payload = {
+          id: id || uid('f'),
+          title: document.getElementById('fp-title').value.trim(),
+          date: document.getElementById('fp-date').value,
+          tag: document.getElementById('fp-tag').value,
+          lat: Number(document.getElementById('fp-lat').value),
+          lng: Number(document.getElementById('fp-lng').value),
+          memo: document.getElementById('fp-memo').value.trim(),
+          photo: tempFpPhotoData || ''
+        };
+        if (!document.getElementById('fp-lat').value || !document.getElementById('fp-lng').value || !Number.isFinite(payload.lat) || !Number.isFinite(payload.lng)) {
+          showToast('現在地を取得してから保存してください');
+          return;
+        }
+        if (id) {
+          state.footprints = state.footprints.map(x => x.id === id ? payload : x);
+        } else {
+          state.footprints.push(payload);
+        }
+        saveState();
+        closeModal('modal-footprint');
+        if (footprintMap) footprintMap._fitDone = false;
+        renderFootprints();
+        if (window.lucide) lucide.createIcons();
+        showToast(id ? '足跡を更新しました' : '足跡を地図に追加しました');
+      });
+      document.getElementById('expense-mode').addEventListener('change', syncExpenseModeUI);
+      document.getElementById('expense-filter').addEventListener('change', (e) => {
+        expenseFilter = e.target.value;
+        renderExpenses();
+        if (window.lucide) lucide.createIcons();
+      });
+
+      document.getElementById('confirm-cancel').addEventListener('click', () => {
+        confirmCallback = null;
+        closeModal('modal-confirm');
+      });
+      document.getElementById('confirm-ok').addEventListener('click', () => {
+        const fn = confirmCallback;
+        confirmCallback = null;
+        closeModal('modal-confirm');
+        if (fn) fn();
+      });
+
+      document.getElementById('form-trip').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const start = document.getElementById('trip-start').value;
+        const end = document.getElementById('trip-end').value;
+        if (end < start) {
+          showToast('最終日は出発日以降にしてください');
+          return;
+        }
+        state.trip.title = document.getElementById('trip-title').value.trim();
+        state.trip.destination = document.getElementById('trip-dest').value.trim();
+        state.trip.startDate = start;
+        state.trip.endDate = end;
+        state.trip.budget = Number(document.getElementById('trip-budget').value) || 0;
+        saveState();
+        closeModal('modal-trip');
+        renderAll();
+        showToast('旅行設定を保存しました');
+      });
+
+      document.getElementById('form-item').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('item-id').value;
+        const payload = {
+          id: id || uid('i'),
+          day: Number(document.getElementById('item-day').value),
+          time: document.getElementById('item-time').value,
+          title: document.getElementById('item-title').value.trim(),
+          category: document.getElementById('item-category').value,
+          cost: Number(document.getElementById('item-cost').value) || 0,
+          memo: document.getElementById('item-memo').value.trim(),
+          url: document.getElementById('item-url').value.trim()
+        };
+        if (id) {
+          state.items = state.items.map(x => x.id === id ? payload : x);
+        } else {
+          state.items.push(payload);
+        }
+        selectedDay = payload.day;
+        saveState();
+        closeModal('modal-item');
+        renderItinerary();
+        if (window.lucide) lucide.createIcons();
+        showToast(id ? '予定を更新しました' : '予定を追加しました');
+      });
+
+      document.getElementById('form-expense').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('expense-id').value;
+        const mode = document.getElementById('expense-mode').value;
+        const participantIds = Array.from(document.querySelectorAll('#expense-participants input[name="participant"]:checked')).map(cb => cb.value);
+        if (mode === 'split' && participantIds.length === 0) {
+          showToast('割り勘対象のメンバーを1人以上選んでください');
+          return;
+        }
+        const payload = {
+          id: id || uid('e'),
+          title: document.getElementById('expense-title').value.trim(),
+          amount: Number(document.getElementById('expense-amount').value) || 0,
+          category: document.getElementById('expense-category').value,
+          mode,
+          payerId: document.getElementById('expense-payer').value,
+          participantIds: mode === 'split' ? participantIds : [],
+          recipientId: mode === 'direct' ? document.getElementById('expense-recipient').value : '',
+          excludeFromSettlement: document.getElementById('expense-exclude').checked,
+          memo: document.getElementById('expense-memo').value.trim()
+        };
+        if (id) {
+          state.expenses = state.expenses.map(x => x.id === id ? payload : x);
+        } else {
+          state.expenses.push(payload);
+        }
+        saveState();
+        closeModal('modal-expense');
+        renderExpenses();
+        if (window.lucide) lucide.createIcons();
+        showToast(id ? '支出を更新しました' : '支出を記録しました');
+      });
+
+      document.getElementById('packing-add-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('packing-input-name').value.trim();
+        if (!name) return;
+        const category = document.getElementById('packing-input-category').value;
+        const qty = Math.max(1, Number(document.getElementById('packing-input-qty').value) || 1);
+        state.packing.push({ id: uid('p'), name, category, qty, checked: false });
+        document.getElementById('packing-input-name').value = '';
+        document.getElementById('packing-input-qty').value = '1';
+        saveState();
+        renderPacking();
+        if (window.lucide) lucide.createIcons();
+        showToast('持ち物を追加しました');
+      });
+
+      document.getElementById('member-add-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('member-input-name').value.trim();
+        if (!name) return;
+        state.members.push({ id: uid('m'), name });
+        document.getElementById('member-input-name').value = '';
+        saveState();
+        renderDataTab();
+        if (window.lucide) lucide.createIcons();
+        showToast('メンバーを追加しました');
+      });
+
+      document.getElementById('btn-copy-summary').addEventListener('click', () => {
+        copyText(buildSummaryText());
+      });
+
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'travel_plan.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('JSONファイルを書き出しました');
+      });
+
+      function applyImportedJson(raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (!parsed || !parsed.trip || !Array.isArray(parsed.members)) {
+            showToast('JSON形式が正しくありません');
+            return;
+          }
+          state = {
+            trip: parsed.trip,
+            members: parsed.members,
+            items: Array.isArray(parsed.items) ? parsed.items : [],
+            expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+            footprints: Array.isArray(parsed.footprints) ? parsed.footprints : [],
+            packing: Array.isArray(parsed.packing) ? parsed.packing : []
+          };
+          saveState();
+          selectedDay = 1;
+          renderAll();
+          showToast('データを読み込みました');
+        } catch (err) {
+          showToast('JSONの解析に失敗しました');
+        }
+      }
+
+      document.getElementById('json-file-input').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => applyImportedJson(reader.result);
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-import-json').addEventListener('click', () => {
+        const raw = document.getElementById('json-import-area').value.trim();
+        if (!raw) {
+          showToast('JSONテキストを貼り付けてください');
+          return;
+        }
+        applyImportedJson(raw);
+      });
+
+      document.getElementById('btn-reset-data').addEventListener('click', () => {
+        askConfirm('データを初期化', 'すべての編集内容を消去し、サンプルデータに戻しますか？', () => {
+          state = createDefaultState();
+          selectedDay = 1;
+          packingFilter = 'すべて';
+          expenseFilter = 'all';
+          saveState();
+          renderAll();
+          showToast('サンプルデータに戻しました');
+        });
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
